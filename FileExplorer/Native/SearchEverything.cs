@@ -35,8 +35,8 @@ namespace FileExplorer.Native
             StringBuilder filePath = new StringBuilder(260);
             uint numResults = EverythingNative.Everything_GetNumResults();
 
-            if (numResults > 1000)
-                numResults = 1000;
+            if (numResults > 10000)
+                numResults = 10000;
 
             FileSystemInfo[] results = new FileSystemInfo[numResults];
 

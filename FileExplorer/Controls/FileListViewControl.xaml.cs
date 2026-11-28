@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -91,7 +92,24 @@ namespace FileExplorer.Controls
         {
             InitializeComponent();
 
-            Loaded += (s, e) =>
+			DependencyPropertyDescriptor descriptor = DependencyPropertyDescriptor.FromProperty(BaseColumn.VisibleProperty, typeof(GridColumn));
+            descriptor.AddValueChanged(Columns[nameof(FileModel.Width)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.Height)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.Duration)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.AudioBitrate)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.AudioChannels)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.AudioSampleRate)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.Album)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.Title)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.Genre)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.AlbumArtists)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.ContributingArtists)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.Composers)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.Year)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.Track)], OnColumnVisibleChanged);
+			descriptor.AddValueChanged(Columns[nameof(FileModel.TrackCount)], OnColumnVisibleChanged);
+
+			Loaded += (s, e) =>
             {
                 if (DefaultLayoutStream == null)
                 {
@@ -252,16 +270,16 @@ namespace FileExplorer.Controls
             if (FileSystemHelper.RecycleBinPath.OrdinalEquals(folderPath))
             {
                 LoadDefaultLayout();
-                Columns["DateDeleted"].Visible = true;
-                Columns["OriginalLocation"].Visible = true;
+                Columns[nameof(FileModel.DateDeleted)].Visible = true;
+                Columns[nameof(FileModel.OriginalLocation)].Visible = true;
 
                 return;
             }
             else
             {
-                Columns["DateDeleted"].Visible = false;
-                Columns["OriginalLocation"].Visible = false;
-            }
+				Columns[nameof(FileModel.DateDeleted)].Visible = false;
+				Columns[nameof(FileModel.OriginalLocation)].Visible = false;
+			}
 
             FolderLayout layout = App.Repository.FolderLayouts.FirstOrDefault(x => x.FolderPath.OrdinalEquals(folderPath));
             if (layout == null)
@@ -470,7 +488,24 @@ namespace FileExplorer.Controls
             NewClickedItem = null;
         }
 
-        private static void OnCurrentFolderPathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+		private static void OnColumnVisibleChanged(object sender, EventArgs e)
+		{
+			if (sender is GridColumn column)
+			{
+				if (column.Visible)
+                {
+                    if (String.IsNullOrEmpty(column.FieldName))
+                        column.FieldName = column.SortFieldName;
+				}
+                else
+                {
+					column.SortFieldName = column.FieldName;
+					column.FieldName = null;
+                }
+			}
+		}
+
+		private static void OnCurrentFolderPathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             if (d is FileListViewControl fileListViewControl)
             {
@@ -542,7 +577,7 @@ namespace FileExplorer.Controls
 		private enum LayoutStatus { Default, Current, Folder }
 	}
 
-    public class TableViewEx : TableView
+	public class TableViewEx : TableView
     {
         public TableViewEx()
         {
