@@ -4,10 +4,12 @@ using System.Drawing;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using CommandLine;
@@ -25,378 +27,404 @@ using FileExplorer.Properties;
 using FileExplorer.View;
 using FileExplorer.ViewModel;
 using Microsoft.Win32;
+using static Vanara.PInvoke.Shell32;
 
 namespace FileExplorer
 {
-    public partial class App : Application
-    {
-        public static AssemblyName AssemblyName { get; private set; }
+	public partial class App : Application
+	{
+		public static AssemblyName AssemblyName { get; private set; }
 
-        public static Repository Repository { get; private set; }
+		public static Repository Repository { get; private set; }
 
 		public static TagManager TagManager { get; private set; }
 
 		public static PackageManager PackageManager { get; private set; }
 
-        public static ExtensionManager ExtensionManager { get; private set; }        
+		public static ExtensionManager ExtensionManager { get; private set; }
 
-        public static UserControl TaskbarIconContainer { get; private set; }
+		public static UserControl TaskbarIconContainer { get; private set; }
 
-        public static double Dpi
-        {
-            get
-            {
-                if (dpi == 0)
-                {
-                    using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
-                    {
-                        dpi = g.DpiX / 96;
-                    }
-                }
+		public static double Dpi
+		{
+			get
+			{
+				if (dpi == 0)
+				{
+					using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
+					{
+						dpi = g.DpiX / 96;
+					}
+				}
 
-                return dpi;
-            }
-        }
-        private static double dpi = 0;
+				return dpi;
+			}
+		}
+		private static double dpi = 0;
 
-        public App()
-        {
-            CompatibilitySettings.UseLightweightThemes = true;
-            Theme.RegisterPredefinedPaletteThemes();
+		public App()
+		{
+			CompatibilitySettings.UseLightweightThemes = true;
+			Theme.RegisterPredefinedPaletteThemes();
 
-            ApplicationThemeHelper.ApplicationThemeName = Settings.Default.ThemeName;
-            LightweightThemeManager.CurrentThemeChanged += (x, y) =>
-            {
-                if (Settings.Default.ThemeName != ApplicationThemeHelper.ApplicationThemeName)
-                {
-                    Settings.Default.ThemeName = ApplicationThemeHelper.ApplicationThemeName;
-                    Settings.Default.Save();
-                }
-            };
+			ApplicationThemeHelper.ApplicationThemeName = Settings.Default.ThemeName;
+			LightweightThemeManager.CurrentThemeChanged += (x, y) =>
+			{
+				if (Settings.Default.ThemeName != ApplicationThemeHelper.ApplicationThemeName)
+				{
+					Settings.Default.ThemeName = ApplicationThemeHelper.ApplicationThemeName;
+					Settings.Default.Save();
+				}
+			};
 
-            Current.Dispatcher.ShutdownStarted += Dispatcher_ShutdownStarted;
-            Current.DispatcherUnhandledException += Current_DispatcherUnhandledException;
-            AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
+			Current.Dispatcher.ShutdownStarted += Dispatcher_ShutdownStarted;
+			Current.DispatcherUnhandledException += Current_DispatcherUnhandledException;
+			AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
 
-            RuntimeHelpers.RunClassConstructor(typeof(TableView).TypeHandle);
-            CommandManager.RegisterClassInputBinding(typeof(TreeListView), new InputBinding(ApplicationCommands.NotACommand, new KeyGesture(Key.F5)));
-            CommandManager.RegisterClassInputBinding(typeof(TableView), new InputBinding(ApplicationCommands.NotACommand, new KeyGesture(Key.F5)));
-            CommandManager.RegisterClassInputBinding(typeof(CardView), new InputBinding(ApplicationCommands.NotACommand, new KeyGesture(Key.F5)));
-        }
+			RuntimeHelpers.RunClassConstructor(typeof(TableView).TypeHandle);
+			CommandManager.RegisterClassInputBinding(typeof(TreeListView), new InputBinding(ApplicationCommands.NotACommand, new KeyGesture(Key.F5)));
+			CommandManager.RegisterClassInputBinding(typeof(TableView), new InputBinding(ApplicationCommands.NotACommand, new KeyGesture(Key.F5)));
+			CommandManager.RegisterClassInputBinding(typeof(CardView), new InputBinding(ApplicationCommands.NotACommand, new KeyGesture(Key.F5)));
+		}
 
-        public static void UpdateAndRestart()
-        {
-            PackageManager.RestartRequired = true;
-            SaveSessionAndShutdown();
-        }
+		public static void UpdateAndRestart()
+		{
+			PackageManager.RestartRequired = true;
+			SaveSessionAndShutdown();
+		}
 
-        public static bool BringToFront(Window window)
-        {
-            if (window.WindowState == WindowState.Minimized)
-                SystemCommands.RestoreWindow(window);
+		public static bool BringToFront(Window window)
+		{
+			if (window.WindowState == WindowState.Minimized)
+				SystemCommands.RestoreWindow(window);
 
-            return window.Activate();
-        }
+			return window.Activate();
+		}
 
-        public static void ParseArgumentsAndRun(IEnumerable<string> args, bool firstRun = false)
-        {
-            Parser.Default.ParseArguments<Options>(args).WithParsed(options =>
-            {
-                if (options.Shutdown)
-                    SaveSessionAndShutdown();
-                else if (options.Background)
-                    Preload();
-                else if (options.Folders.Count() == 0)
-                    RestoreLastSession(firstRun);
-                else
-                    CreateNewMultiTabWindow(options.Folders);
+		public static void ParseArgumentsAndRun(IEnumerable<string> args, bool firstRun = false)
+		{
+			Parser.Default.ParseArguments<Options>(args).WithParsed(options =>
+			{
+				if (options.Shutdown)
+					SaveSessionAndShutdown();
+				else if (options.Background)
+					Preload();
+				else if (options.Folders.Count() == 0)
+					RestoreLastSession(firstRun);
+				else
+					CreateNewMultiTabWindow(options.Folders);
 
-            }).WithNotParsed(errors =>
-            {
-                CreateFolderTabs();
-            });
-        }
+			}).WithNotParsed(errors =>
+			{
+				CreateFolderTabs();
+			});
+		}
 
-        public static void CreateNewSingleTabWindow(FileModel fileModel = null)
-        {
-            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
-            {
-                MainView mainView = new MainView();
-                MainViewModel mainViewModel = ViewModelSource.Create<MainViewModel>();
+		public static void CreateNewSingleTabWindow(FileModel fileModel = null)
+		{
+			Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+			{
+				MainView mainView = CreateMainView();
+				MainViewModel mainViewModel = mainView.DataContext as MainViewModel;
 
-                mainView.DataContext = mainViewModel;
-                mainViewModel.CreateNewTab(fileModel);
+				mainViewModel.CreateNewTab(fileModel);
+				mainView.Show();
+			});
+		}
 
-                mainView.Show();
-            });
-        }
+		public static void CreateNewMultiTabWindow(IEnumerable<string> folders)
+		{
+			Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+			{
+				MainView mainView = CreateMainView();
+				MainViewModel mainViewModel = mainView.DataContext as MainViewModel;
 
-        public static void CreateNewMultiTabWindow(IEnumerable<string> folders)
-        {
-            MainView mainView = new MainView();
-            mainView.DataContext = ViewModelSource.Create<MainViewModel>();
+				mainViewModel.CreateFolderTabs(folders);
+				mainView.Show();
+			});
+		}
 
-            CreateFolderTabs(folders, mainView, true);
-        }
+		private static void Preload()
+		{
+			ApplicationThemeHelper.Preload(
+				PreloadCategories.Core,
+				PreloadCategories.Controls,
+				PreloadCategories.Docking,
+				PreloadCategories.ExpressionEditor,
+				PreloadCategories.Grid,
+				PreloadCategories.LayoutControl,
+				PreloadCategories.Printing,
+				PreloadCategories.Ribbon,
+				PreloadCategories.PdfViewer,
+				PreloadCategories.RichEdit,
+				PreloadCategories.Spreadsheet
+			);
+		}
 
-        private static void Preload()
-        {
-            ApplicationThemeHelper.Preload(
-                PreloadCategories.Core,
-                PreloadCategories.Controls,
-                PreloadCategories.Docking,
-                PreloadCategories.ExpressionEditor,
-                PreloadCategories.Grid,
-                PreloadCategories.LayoutControl,
-                PreloadCategories.Printing,
-                PreloadCategories.Ribbon,
-                PreloadCategories.PdfViewer,
-                PreloadCategories.RichEdit,
-                PreloadCategories.Spreadsheet
-            );
-        }
+		private static MainView CreateMainView()
+		{
+			return new MainView
+			{
+				DataContext = ViewModelSource.Create<MainViewModel>()
+			};
+		}
 
-        private static void CreateFolderTabs(IEnumerable<string> folders = null, MainView mainView = null, bool bringToFront = true)
-        {
-            mainView = mainView ?? Current.Windows.OfType<MainView>().FirstOrDefault();
-            if (mainView == null)
-            {
-                mainView = new MainView();
-                mainView.DataContext = ViewModelSource.Create<MainViewModel>();
-            }
-            mainView.Show();
+		private static void CreateFolderTabs(IEnumerable<string> folders = null, MainView mainView = null, bool bringToFront = true)
+		{
+			mainView = mainView ?? Current.Windows.OfType<MainView>().FirstOrDefault();
+			if (mainView == null)
+			{
+				mainView = CreateMainView();
+			}
+			else
+			{
+				IntPtr handle = new WindowInteropHelper(mainView).Handle;
+				if (handle != IntPtr.Zero)
+				{
+					IVirtualDesktopManager virtualDesktopManager = new IVirtualDesktopManager();
+					try
+					{
+						if (!virtualDesktopManager.IsWindowOnCurrentVirtualDesktop(handle))
+						{
+							mainView = CreateMainView();
+						}
+					}
+					finally
+					{
+						Marshal.ReleaseComObject(virtualDesktopManager);
+					}
+				}
+			}
 
-            MainViewModel mainViewModel = mainView.DataContext as MainViewModel;
-            mainViewModel.CreateFolderTabs(folders);
+			MainViewModel mainViewModel = mainView.DataContext as MainViewModel;
+			mainViewModel.CreateFolderTabs(folders);
+			
+			mainView.Show();
 
-            if (bringToFront)
-                App.BringToFront(mainView);
-        }
+			if (bringToFront)
+				App.BringToFront(mainView);
+		}
 
-        protected override void OnStartup(StartupEventArgs e)
-        {
-            CriteriaOperator.RegisterCustomFunction(new ToggleCaseFunction());
-            CriteriaOperator.RegisterCustomFunction(new TitleCaseFunction());
-            CriteriaOperator.RegisterCustomFunction(new SentenceCaseFunction());
-            CriteriaOperator.RegisterCustomFunction(new RemoveInvalidFileNameCharactersFunction());
-            CriteriaOperator.RegisterCustomFunction(new RegexMatchFunction());
-            CriteriaOperator.RegisterCustomFunction(new RegexIsMatchFunction());
-            CriteriaOperator.RegisterCustomFunction(new RegexConcatFunction());
-            CriteriaOperator.RegisterCustomFunction(new RegexReplaceFunction());
-            CriteriaOperator.RegisterCustomFunction(new StringFormatFunction());
+		protected override void OnStartup(StartupEventArgs e)
+		{
+			CriteriaOperator.RegisterCustomFunction(new ToggleCaseFunction());
+			CriteriaOperator.RegisterCustomFunction(new TitleCaseFunction());
+			CriteriaOperator.RegisterCustomFunction(new SentenceCaseFunction());
+			CriteriaOperator.RegisterCustomFunction(new RemoveInvalidFileNameCharactersFunction());
+			CriteriaOperator.RegisterCustomFunction(new RegexMatchFunction());
+			CriteriaOperator.RegisterCustomFunction(new RegexIsMatchFunction());
+			CriteriaOperator.RegisterCustomFunction(new RegexConcatFunction());
+			CriteriaOperator.RegisterCustomFunction(new RegexReplaceFunction());
+			CriteriaOperator.RegisterCustomFunction(new StringFormatFunction());
 
-            Assembly entryAssembly = Assembly.GetEntryAssembly();
-            AssemblyName = entryAssembly.GetName();
+			Assembly entryAssembly = Assembly.GetEntryAssembly();
+			AssemblyName = entryAssembly.GetName();
 
-            Repository = new Repository("Data.db");
+			Repository = new Repository("Data.db");
 			TagManager = new TagManager();
 			PackageManager = new PackageManager();
-            ExtensionManager = new ExtensionManager("PreviewExtensions");
-            TaskbarIconContainer = FindResource("TaskbarIconContainer") as UserControl;
-            
-            FileSystemWatcherHelper.Start();
-            
-            InitializeJumpList();
-            ParseArgumentsAndRun(e.Args, true);
+			ExtensionManager = new ExtensionManager("PreviewExtensions");
+			TaskbarIconContainer = FindResource("TaskbarIconContainer") as UserControl;
 
-            base.OnStartup(e);
+			FileSystemWatcherHelper.Start();
 
-            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Render, () =>
-            {
-                ApplicationThemeHelper.PreloadAsync(PreloadCategories.ExpressionEditor);
-            });
-        }
+			InitializeJumpList();
+			ParseArgumentsAndRun(e.Args, true);
 
-        protected override void OnExit(ExitEventArgs e)
-        {
-            if (PackageManager.UpdateStatus == UpdateStatus.ReadyToInstall)
-                PackageManager.LaunchUpdater();
+			base.OnStartup(e);
 
-            Journal.Shutdown();
-            base.OnExit(e);
-        }
+			Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+			{
+				ApplicationThemeHelper.PreloadAsync(PreloadCategories.ExpressionEditor);
+			});
+		}
 
-        protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
-        {
-            SaveSessionAndShutdown();
-            base.OnSessionEnding(e);
-        }
+		protected override void OnExit(ExitEventArgs e)
+		{
+			if (PackageManager.UpdateStatus == UpdateStatus.ReadyToInstall)
+				PackageManager.LaunchUpdater();
 
-        #region Session
+			Journal.Shutdown();
+			base.OnExit(e);
+		}
 
-        public static void SaveSessionAndShutdown()
-        {
-            if (Settings.Default.SaveLastSession)
-            {
-                List<IDocument> documents = new List<IDocument>();
-                StringBuilder openedFolderPaths = new StringBuilder();
+		protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+		{
+			SaveSessionAndShutdown();
+			base.OnSessionEnding(e);
+		}
 
-                foreach (MainView view in Current.Windows?.OfType<MainView>())
-                {
-                    if (view.DataContext is MainViewModel mainViewModel && mainViewModel.DocumentManagerService is TabbedWindowDocumentUIService documentManagerService)
-                    {
-                        foreach (IDocumentGroup documentGroup in documentManagerService.Groups)
-                        {
-                            foreach (IDocument document in documentGroup.Documents)
-                            {
-                                if (!documents.Contains(document) && document.Content is BrowserTabViewModel tabViewModel)
-                                {
-                                    documents.Add(document);
+		#region Session
 
-                                    if (FileModel.FolderExists(tabViewModel.CurrentFolder.FullPath))
-                                        openedFolderPaths.Append(tabViewModel.CurrentFolder.FullPath).Append(';');
-                                }
-                            }
-                            openedFolderPaths.Append('|');
-                        }
-                    }
-                }
+		public static void SaveSessionAndShutdown()
+		{
+			if (Settings.Default.SaveLastSession)
+			{
+				List<IDocument> documents = new List<IDocument>();
+				StringBuilder openedFolderPaths = new StringBuilder();
 
-                Settings.Default.LastSession = openedFolderPaths.ToString();
-                Settings.Default.Save();
-            }
+				foreach (MainView view in Current.Windows?.OfType<MainView>())
+				{
+					if (view.DataContext is MainViewModel mainViewModel && mainViewModel.DocumentManagerService is TabbedWindowDocumentUIService documentManagerService)
+					{
+						foreach (IDocumentGroup documentGroup in documentManagerService.Groups)
+						{
+							foreach (IDocument document in documentGroup.Documents)
+							{
+								if (!documents.Contains(document) && document.Content is BrowserTabViewModel tabViewModel)
+								{
+									documents.Add(document);
 
-            Current.Shutdown();
-        }
+									if (FileModel.FolderExists(tabViewModel.CurrentFolder.FullPath))
+										openedFolderPaths.Append(tabViewModel.CurrentFolder.FullPath).Append(';');
+								}
+							}
+							openedFolderPaths.Append('|');
+						}
+					}
+				}
 
-        private static void RestoreLastSession(bool firstRun)
-        {
-            if (Settings.Default.SaveLastSession)
-            {
-                if (firstRun && !String.IsNullOrWhiteSpace(Settings.Default.LastSession))
-                {
-                    foreach (string groups in Settings.Default.LastSession.Split("|"))
-                    {
-                        MainView mainView = new MainView();
-                        mainView.DataContext = ViewModelSource.Create<MainViewModel>();
+				Settings.Default.LastSession = openedFolderPaths.ToString();
+				Settings.Default.Save();
+			}
 
-                        CreateFolderTabs(groups.Split(";"), mainView, false);
-                    }
-                }
-                else if (!String.IsNullOrWhiteSpace(MainViewModel.LastClosedWindowSession))
-                {
-                    MainView mainView = new MainView();
-                    mainView.DataContext = ViewModelSource.Create<MainViewModel>();
+			Current.Shutdown();
+		}
 
-                    CreateFolderTabs(MainViewModel.LastClosedWindowSession.Split(";"), mainView, true);
-                }
-                else
-                    CreateFolderTabs();
-            }
-            else
-                CreateFolderTabs();
-        }
+		private static void RestoreLastSession(bool firstRun)
+		{
+			if (Settings.Default.SaveLastSession)
+			{
+				if (firstRun && !String.IsNullOrWhiteSpace(Settings.Default.LastSession))
+				{
+					foreach (string groups in Settings.Default.LastSession.Split("|"))
+					{
+						MainView mainView = CreateMainView();
+						CreateFolderTabs(groups.Split(";"), mainView, false);
+					}
+				}
+				else if (!String.IsNullOrWhiteSpace(MainViewModel.LastClosedWindowSession))
+				{
+					MainView mainView = CreateMainView();
+					CreateFolderTabs(MainViewModel.LastClosedWindowSession.Split(";"), mainView, true);
+				}
+				else
+					CreateFolderTabs();
+			}
+			else
+				CreateFolderTabs();
+		}
 
-        #endregion
+		#endregion
 
-        #region Events
+		#region Events
 
-        private void Dispatcher_ShutdownStarted(object sender, EventArgs e)
-        {
-            RegistryKey registryKey = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run", true);
+		private void Dispatcher_ShutdownStarted(object sender, EventArgs e)
+		{
+			RegistryKey registryKey = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run", true);
 
-            if (Settings.Default.AddToStartup)
-                registryKey.SetValue(Utilities.AppName, Utilities.AppPath + " --background");
-            else
-                registryKey.DeleteValue(Utilities.AppName, false);
+			if (Settings.Default.AddToStartup)
+				registryKey.SetValue(Utilities.AppName, Utilities.AppPath + " --background");
+			else
+				registryKey.DeleteValue(Utilities.AppName, false);
 
-            FileSystemWatcherHelper.Stop();
-            
-            Repository.Database.Dispose();
-            Cache.Database.Dispose();
-        }
+			FileSystemWatcherHelper.Stop();
 
-        private void Current_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
-        {
-            e.Handled = true;
+			Repository.Database.Dispose();
+			Cache.Database.Dispose();
+		}
 
-            Journal.WriteLog(e.Exception);
-            Utilities.ShowMessage(e.Exception);
-        }
+		private void Current_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+		{
+			e.Handled = true;
 
-        private void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
-        {
-            try
-            {
-                string message = String.Format("A fatal error has occurred in the application.\nSorry for the inconvenience.\n\n{0}:\n{1}",
-                        e.ExceptionObject.GetType(), e.ExceptionObject.ToString());
+			Journal.WriteLog(e.Exception);
+			Utilities.ShowMessage(e.Exception);
+		}
 
-                if (e.ExceptionObject is Exception)
-                    Journal.WriteLog(e.ExceptionObject as Exception, true);
-                else
-                    Journal.WriteLog("Fatal Error: " + message, true);
+		private void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
+		{
+			try
+			{
+				string message = String.Format("A fatal error has occurred in the application.\nSorry for the inconvenience.\n\n{0}:\n{1}",
+						e.ExceptionObject.GetType(), e.ExceptionObject.ToString());
 
-                MessageBox.Show(message, "Fatal Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            finally
-            {
-                Journal.Shutdown();
-                Environment.Exit(-1);
-            }
-        }
+				if (e.ExceptionObject is Exception)
+					Journal.WriteLog(e.ExceptionObject as Exception, true);
+				else
+					Journal.WriteLog("Fatal Error: " + message, true);
 
-        #endregion
+				MessageBox.Show(message, "Fatal Error", MessageBoxButton.OK, MessageBoxImage.Error);
+			}
+			finally
+			{
+				Journal.Shutdown();
+				Environment.Exit(-1);
+			}
+		}
 
-        #region JumpList
+		#endregion
 
-        public static void AddToJumpList(FileModel fileModel)
-        {
-            if (fileModel?.IsDirectory == true)
-            {
-                JumpTask jumpTask = CreateJumpTask(fileModel);
-                ApplicationJumpList.JumpItems.Add(jumpTask);
-                ApplicationJumpList.Apply();
-            }
-        }
+		#region JumpList
 
-        public static void RemoveFromJumpList(FileModel fileModel)
-        {
-            JumpTask jumpTask = ApplicationJumpList.JumpItems.OfType<JumpTask>().FirstOrDefault(x => x.Arguments == fileModel.FullPath);
-            if (jumpTask != null)
-            {
-                ApplicationJumpList.JumpItems.Remove(jumpTask);
-                ApplicationJumpList.Apply();
-            }
-        }
+		public static void AddToJumpList(FileModel fileModel)
+		{
+			if (fileModel?.IsDirectory == true)
+			{
+				JumpTask jumpTask = CreateJumpTask(fileModel);
+				ApplicationJumpList.JumpItems.Add(jumpTask);
+				ApplicationJumpList.Apply();
+			}
+		}
 
-        private void InitializeJumpList()
-        {
-            foreach (FileModel fileModel in FileModel.QuickAccess.Folders)
-            {
-                JumpTask jumpTask = CreateJumpTask(fileModel);
-                ApplicationJumpList.JumpItems.Add(jumpTask);
-            }
+		public static void RemoveFromJumpList(FileModel fileModel)
+		{
+			JumpTask jumpTask = ApplicationJumpList.JumpItems.OfType<JumpTask>().FirstOrDefault(x => x.Arguments == fileModel.FullPath);
+			if (jumpTask != null)
+			{
+				ApplicationJumpList.JumpItems.Remove(jumpTask);
+				ApplicationJumpList.Apply();
+			}
+		}
 
-            JumpList.SetJumpList(this, ApplicationJumpList);
-            ApplicationJumpList.Apply();
-        }
+		private void InitializeJumpList()
+		{
+			foreach (FileModel fileModel in FileModel.QuickAccess.Folders)
+			{
+				JumpTask jumpTask = CreateJumpTask(fileModel);
+				ApplicationJumpList.JumpItems.Add(jumpTask);
+			}
 
-        private static JumpTask CreateJumpTask(FileModel fileModel)
-        {
-            JumpTask jumpTask = new JumpTask();
-            jumpTask.ApplicationPath = Assembly.GetExecutingAssembly().Location;
-            jumpTask.IconResourcePath = "%WINDIR%\\system32\\imageres.dll";
-            jumpTask.Title = fileModel.Name;
-            jumpTask.Arguments = fileModel.FullPath;
-            jumpTask.Description = fileModel.Description;
+			JumpList.SetJumpList(this, ApplicationJumpList);
+			ApplicationJumpList.Apply();
+		}
 
-            jumpTask.IconResourceIndex = folderIndexes.ContainsKey(fileModel.FullPath) ? folderIndexes[fileModel.FullPath] : 4;
+		private static JumpTask CreateJumpTask(FileModel fileModel)
+		{
+			JumpTask jumpTask = new JumpTask();
+			jumpTask.ApplicationPath = Assembly.GetExecutingAssembly().Location;
+			jumpTask.IconResourcePath = "%WINDIR%\\system32\\imageres.dll";
+			jumpTask.Title = fileModel.Name;
+			jumpTask.Arguments = fileModel.FullPath;
+			jumpTask.Description = fileModel.Description;
 
-            return jumpTask;
-        }
+			jumpTask.IconResourceIndex = folderIndexes.ContainsKey(fileModel.FullPath) ? folderIndexes[fileModel.FullPath] : 4;
 
-        private static readonly JumpList ApplicationJumpList = new JumpList();
+			return jumpTask;
+		}
 
-        private static readonly Dictionary<string, int> folderIndexes = new Dictionary<string, int>()
-        {
-            { FileSystemHelper.UserFolders[0], 105 },
-            { FileSystemHelper.UserFolders[1], 107 },
-            { FileSystemHelper.UserFolders[2], 175 },
-            { FileSystemHelper.UserFolders[3], 103 },
-            { FileSystemHelper.UserFolders[4], 108 },
-            { FileSystemHelper.UserFolders[5], 178 }
-        };
+		private static readonly JumpList ApplicationJumpList = new JumpList();
 
-        #endregion
-    }
+		private static readonly Dictionary<string, int> folderIndexes = new Dictionary<string, int>()
+		{
+			{ FileSystemHelper.UserFolders[0], 105 },
+			{ FileSystemHelper.UserFolders[1], 107 },
+			{ FileSystemHelper.UserFolders[2], 175 },
+			{ FileSystemHelper.UserFolders[3], 103 },
+			{ FileSystemHelper.UserFolders[4], 108 },
+			{ FileSystemHelper.UserFolders[5], 178 }
+		};
+
+		#endregion
+	}
 }
