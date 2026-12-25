@@ -16,25 +16,25 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="AsyncKeyedLock" Version="8.1.2" />
+    <PackageReference Include="AsyncKeyedLock" Version="9.0.0" />
     <PackageReference Include="CommandLineParser" Version="2.9.1" />
     <PackageReference Include="DevExpress.Mvvm.CodeGenerators" Version="22.1.1" />
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
     <PackageReference Include="LiteDB" Version="5.0.21" />
-    <PackageReference Include="Lnk" Version="2026.10.7" />
+    <PackageReference Include="Lnk" Version="2026.10.11" />
     <PackageReference Include="MahApps.Metro.IconPacks.FontAwesome" Version="6.2.1" />
     <PackageReference Include="Mono.Cecil" Version="0.11.6" />
     <PackageReference Include="NaturalSort.Extension" Version="4.4.1" />
 	<PackageReference Include="NLog" Version="6.2.2" />
     <PackageReference Include="Onova" Version="2.6.13" />
 	<PackageReference Include="PhotoSauce.MagicScaler" Version="0.15.0" />
-    <PackageReference Include="Vanara.Core" Version="5.0.7" />
-    <PackageReference Include="Vanara.PInvoke.ComCtl32" Version="5.0.7" />
-    <PackageReference Include="Vanara.PInvoke.Shell32" Version="5.0.7" />
-    <PackageReference Include="Vanara.PInvoke.ShlwApi" Version="5.0.7" />
-    <PackageReference Include="Vanara.PInvoke.User32" Version="5.0.7" />
-    <PackageReference Include="Vanara.Windows.Shell" Version="5.0.7" />
-    <PackageReference Include="Vanara.WPF.Extensions" Version="5.0.7" />
+    <PackageReference Include="Vanara.Core" Version="5.0.8" />
+    <PackageReference Include="Vanara.PInvoke.ComCtl32" Version="5.0.8" />
+    <PackageReference Include="Vanara.PInvoke.Shell32" Version="5.0.8" />
+    <PackageReference Include="Vanara.PInvoke.ShlwApi" Version="5.0.8" />
+    <PackageReference Include="Vanara.PInvoke.User32" Version="5.0.8" />
+    <PackageReference Include="Vanara.Windows.Shell" Version="5.0.8" />
+    <PackageReference Include="Vanara.WPF.Extensions" Version="5.0.8" />
     <PackageReference Include="DevExpress.Wpf.Core" Version="25.1.8" />
     <PackageReference Include="DevExpress.Wpf.Grid" Version="25.1.8" />
     <PackageReference Include="DevExpress.Wpf.Accordion" Version="25.1.8" />

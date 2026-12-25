@@ -7,11 +7,11 @@
   </PropertyGroup>
 	
   <ItemGroup>
-    <PackageReference Include="AsyncKeyedLock" Version="8.1.2" />
+    <PackageReference Include="AsyncKeyedLock" Version="9.0.0" />
     <PackageReference Include="LiteDB" Version="5.0.21" />
     <PackageReference Include="PhotoSauce.MagicScaler" Version="0.15.0" />
-    <PackageReference Include="System.Text.Json" Version="10.0.13" />
-    <PackageReference Include="Vanara.PInvoke.Kernel32" Version="5.0.7" />
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
+    <PackageReference Include="Vanara.PInvoke.Kernel32" Version="5.0.8" />
   </ItemGroup>
 
 </Project>
